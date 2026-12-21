@@ -1,0 +1,36 @@
+name: xcmutate verify verdicts by hand
+on:
+  push:
+    branches: [xcmutate-dogfood]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.21.0 -R RyoHirota68/xcmutate -p '*macos-universal.tar.gz' -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP"/xcmutate-0.21.0-macos-universal.tar.gz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcmutate-0.21.0-macos-universal" >> "$GITHUB_PATH"
+      - name: Each mutant written into the source, then the tests
+        shell: bash
+        run: |
+          t() { xcodebuild test -scheme swift-case-paths-Package -destination platform=macOS -derivedDataPath "$RUNNER_TEMP/dd" \
+                  -skip-testing:CasePathsTests/XCTUnwrapTests > "$RUNNER_TEMP/last.log" 2>&1; }
+          t && echo "without mutants: pass" || { echo "without mutants: FAIL"; grep -E "error:|failed" "$RUNNER_TEMP/last.log" | head; }
+          while IFS=$'\t' read -r verdict key; do
+            file="${key%%::*}"
+            xcmutate apply "$key" "$file" > /dev/null 2>&1 || { echo "$verdict | apply failed | $key"; continue; }
+            git diff --stat | tail -1
+            if t; then got=pass; else
+              if grep -q "error: .*compil\|BUILD FAILED\|** TEST BUILD FAILED" "$RUNNER_TEMP/last.log"; then got=build-failed; else got=fail; fi
+              grep -m2 -E "error:|crashed|signal" "$RUNNER_TEMP/last.log" | cut -c1-200
+            fi
+            echo "RESULT $verdict -> $got | $key"
+            git checkout -q -- .
+          done < .github/xcmutate-verify.tsv

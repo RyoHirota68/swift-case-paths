@@ -1,0 +1,8 @@
+Survived	Sources/CasePathsCore/Internal/TypeName.swift::typeName(_:qualified:genericsAbbreviated:)::equality-flip::e109b2215ef120ec
+Survived	Sources/CasePathsMacrosSupport/CasePathableMacro.swift::extension CasePathableMacro.generateDeclSyntax(from:enumName:)::boundary::444aca6702612890
+Survived	Sources/CasePaths/EnumReflection.swift::optionalPromotedExtractHelp(_:)::guard-removal::d4a452ef0c96fd71
+Survived	Sources/CasePathsMacrosSupport/CasePathableMacro.swift::CasePathableMacro.shouldGenerate(for:attachedTo:)::equality-flip::dc655a385c0499d2
+Killed	Sources/CasePathsMacrosSupport/CasePathableMacro.swift::CasePathableMacro.shouldGenerate(for:attachedTo:)::equality-flip::27ff953245930c53
+Killed	Sources/CasePathsCore/CasePathable.swift::extension CasePathable.modify(_:yield:fileID:filePath:line:column:)::side-effect-removal::0c0d3705c22b1819
+Killed	Sources/CasePaths/EnumReflection.swift::MangledTypeName.length::switch-case-removal::779c5e7acc74a05a
+Crash	Sources/CasePaths/EnumReflection.swift::extractHelp(_:)::equality-flip::b64a525edccabccb
