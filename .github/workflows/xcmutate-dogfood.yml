@@ -1,0 +1,46 @@
+name: xcmutate dogfood
+on:
+  push:
+    branches: [xcmutate-dogfood]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mutation:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install the release binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.21.0 -R RyoHirota68/xcmutate -p '*macos-universal.tar.gz' -D "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP"/xcmutate-0.21.0-macos-universal.tar.gz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcmutate-0.21.0-macos-universal" >> "$GITHUB_PATH"
+          xcodebuild -version; swift --version
+      - name: xcmutate init
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/extra"
+          SECONDS=0
+          xcmutate init --package . --yes 2>&1 | tee "$RUNNER_TEMP/extra/init.log"
+          echo "init took ${SECONDS}s exit ${PIPESTATUS[0]}" | tee -a "$RUNNER_TEMP/extra/init.log"
+          cp xcmutate.yml "$RUNNER_TEMP/extra/" && cat xcmutate.yml
+      - name: xcmutate run (the action, profile nightly)
+        id: run
+        uses: RyoHirota68/xcmutate@v0.21.0
+        with:
+          package: .
+          scheme: swift-case-paths-Package
+          profile: nightly
+          since: none
+          time-limit: 60m
+          artifact-name: xcmutate-reports
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: init
+          path: ${{ runner.temp }}/extra
