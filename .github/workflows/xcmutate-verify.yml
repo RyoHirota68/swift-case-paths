@@ -22,16 +22,16 @@ jobs:
           gh release download v0.21.0 -R RyoHirota68/xcmutate -p '*macos-universal.tar.gz' -D "$RUNNER_TEMP"
           tar xzf "$RUNNER_TEMP"/xcmutate-0.21.0-macos-universal.tar.gz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcmutate-0.21.0-macos-universal" >> "$GITHUB_PATH"
-      - name: xcmutate on this mutant alone, by mode
+      - name: The survivors of the run again, by mode
         shell: bash
         run: |
+          ONLY=(); while IFS= read -r k; do ONLY+=(--only "$k"); done < .github/xcmutate-survivors.txt
           i=0
-          for mode in "--shared-process" "--select-tests reach --shared-process" "--shared-process off"; do
+          for mode in "--shared-process off" "--shared-process"; do
             i=$((i+1))
             xcmutate run --package . --scheme swift-case-paths-Package --destination platform=macOS --skip-testing CasePathsTests/XCTUnwrapTests \
-              --only "$KEY" $mode --work-dir "$RUNNER_TEMP/w$i" --report json:"$RUNNER_TEMP/out/r$i.json" > "$RUNNER_TEMP/out/run$i.log" 2>&1 || true
-            echo "mode $i [$mode]: $(grep -E 'TypeName.swift:31 ' "$RUNNER_TEMP/out/run$i.log" | head -1)"
-            cp -R "$RUNNER_TEMP/w$i/logs" "$RUNNER_TEMP/out/logs$i" 2>/dev/null || true
+              "${ONLY[@]}" $mode --work-dir "$RUNNER_TEMP/w$i" --report json:"$RUNNER_TEMP/out/s$i.json" > "$RUNNER_TEMP/out/s$i.log" 2>&1 || true
+            echo "mode $i [$mode]:"; grep -E "^xcmutate: \[[0-9]+/[0-9]+\]" "$RUNNER_TEMP/out/s$i.log"
           done
       - uses: actions/upload-artifact@v6
         if: always()
