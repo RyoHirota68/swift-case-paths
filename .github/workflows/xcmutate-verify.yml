@@ -4,12 +4,16 @@ on:
     branches: [xcmutate-dogfood]
 permissions:
   contents: read
+env:
+  KEY: "Sources/CasePathsCore/Internal/TypeName.swift::typeName(_:qualified:genericsAbbreviated:)::equality-flip::e109b2215ef120ec"
 jobs:
   verify:
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Install the release binary
         env:
           GH_TOKEN: ${{ github.token }}
@@ -17,20 +21,22 @@ jobs:
           gh release download v0.21.0 -R RyoHirota68/xcmutate -p '*macos-universal.tar.gz' -D "$RUNNER_TEMP"
           tar xzf "$RUNNER_TEMP"/xcmutate-0.21.0-macos-universal.tar.gz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcmutate-0.21.0-macos-universal" >> "$GITHUB_PATH"
-      - name: Each mutant written into the source, then the tests
+      - name: xcmutate on this mutant alone, three ways
         shell: bash
         run: |
-          t() { xcodebuild test -scheme swift-case-paths-Package -destination platform=macOS -derivedDataPath "$RUNNER_TEMP/dd" \
-                  -skip-testing:CasePathsTests/XCTUnwrapTests > "$RUNNER_TEMP/last.log" 2>&1; }
-          t && echo "without mutants: pass" || { echo "without mutants: FAIL"; grep -E "error:|failed" "$RUNNER_TEMP/last.log" | head; }
-          while IFS=$'\t' read -r verdict key; do
-            file="${key%%::*}"
-            xcmutate apply "$key" > /dev/null 2>&1 || { echo "$verdict | apply failed | $key"; continue; }
-            git diff --stat | tail -1
-            if t; then got=pass; else
-              if grep -q "error: .*compil\|BUILD FAILED\|** TEST BUILD FAILED" "$RUNNER_TEMP/last.log"; then got=build-failed; else got=fail; fi
-              grep -m2 -E "error:|crashed|signal" "$RUNNER_TEMP/last.log" | cut -c1-200
-            fi
-            echo "RESULT $verdict -> $got | $key"
-            git checkout -q -- .
-          done < .github/xcmutate-verify.tsv
+          for mode in "--shared-process off" "--select-tests reach --shared-process" "--select-tests reach --shared-process off"; do
+            xcmutate run --package . --scheme swift-case-paths-Package --destination platform=macOS --skip-testing CasePathsTests/XCTUnwrapTests               --only "$KEY" $mode --work-dir "$RUNNER_TEMP/w" --report json:"$RUNNER_TEMP/r.json" > "$RUNNER_TEMP/run.log" 2>&1 || true
+            echo "mode [$mode]: $(grep -E '^\s+(Killed|Survived|Crash|Timeout|NotReached)' "$RUNNER_TEMP/run.log" | head -1)"
+            grep -E "TypeName.swift:31" "$RUNNER_TEMP/run.log" | head -3
+          done
+          git status --short
+      - name: The mutant written into the source
+        shell: bash
+        run: |
+          git checkout -q -- .
+          xcmutate apply "$KEY"
+          git diff
+          set +e
+          xcodebuild test -scheme swift-case-paths-Package -destination platform=macOS -derivedDataPath "$RUNNER_TEMP/dd"             -skip-testing:CasePathsTests/XCTUnwrapTests > "$RUNNER_TEMP/last.log" 2>&1
+          echo "xcodebuild exit $?"
+          grep -E "Test Case .* failed|error: -\[|\*\* TEST|with [0-9]+ failures" "$RUNNER_TEMP/last.log" | grep -v "Expected failure" | head -30
