@@ -25,7 +25,7 @@ jobs:
           t && echo "without mutants: pass" || { echo "without mutants: FAIL"; grep -E "error:|failed" "$RUNNER_TEMP/last.log" | head; }
           while IFS=$'\t' read -r verdict key; do
             file="${key%%::*}"
-            xcmutate apply "$key" "$file" > /dev/null 2>&1 || { echo "$verdict | apply failed | $key"; continue; }
+            xcmutate apply "$key" > /dev/null 2>&1 || { echo "$verdict | apply failed | $key"; continue; }
             git diff --stat | tail -1
             if t; then got=pass; else
               if grep -q "error: .*compil\|BUILD FAILED\|** TEST BUILD FAILED" "$RUNNER_TEMP/last.log"; then got=build-failed; else got=fail; fi
